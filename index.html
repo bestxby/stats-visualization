@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>超几何分布逼近二项分布 — 交互演化</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            background: #f8f9fa;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            font-size: 22px;
+            color: #333;
+            margin-bottom: 4px;
+        }
+        .subtitle {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 16px;
+        }
+        .slider-panel {
+            width: 860px;
+            background: #fff;
+            border-radius: 8px;
+            padding: 18px 24px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        .slider-panel label {
+            font-size: 15px;
+            font-weight: 600;
+            color: #333;
+            white-space: nowrap;
+        }
+        .slider-panel input[type="range"] {
+            flex: 1;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: linear-gradient(to right, #2980b9, #8e44ad);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+        .slider-panel input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #2980b9;
+            border: 3px solid #fff;
+            box-shadow: 0 1px 6px rgba(0,0,0,0.25);
+            cursor: grab;
+        }
+        .slider-panel input[type="range"]::-moz-range-thumb {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #2980b9;
+            border: 3px solid #fff;
+            box-shadow: 0 1px 6px rgba(0,0,0,0.25);
+            cursor: grab;
+        }
+        .n-display {
+            font-size: 28px;
+            font-weight: 700;
+            color: #2980b9;
+            min-width: 120px;
+            text-align: right;
+            font-family: "Consolas", "Courier New", monospace;
+        }
+        #chart {
+            width: 900px;
+            height: 500px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        }
+        .stats-bar {
+            width: 860px;
+            margin-top: 14px;
+            display: flex;
+            gap: 16px;
+        }
+        .stat-card {
+            flex: 1;
+            background: #fff;
+            border-radius: 6px;
+            padding: 12px 18px;
+            box-shadow: 0 1px 6px rgba(0,0,0,0.06);
+            text-align: center;
+        }
+        .stat-card .label {
+            font-size: 13px;
+            color: #888;
+            margin-bottom: 4px;
+        }
+        .stat-card .value {
+            font-size: 20px;
+            font-weight: 700;
+            font-family: "Consolas", "Courier New", monospace;
+        }
+        .stat-card .value.deviation {
+            color: #e74c3c;
+        }
+        .stat-card .value.deviation.low {
+            color: #27ae60;
+        }
+        .conclusion {
+            width: 860px;
+            margin-top: 14px;
+            padding: 16px 24px;
+            background: #fff;
+            border-left: 4px solid #5470c6;
+            border-radius: 4px;
+            box-shadow: 0 1px 6px rgba(0,0,0,0.06);
+            font-size: 15px;
+            line-height: 1.8;
+            color: #444;
+        }
+        .conclusion strong { color: #333; }
+        .formula {
+            font-family: "Times New Roman", serif;
+            font-style: italic;
+            color: #c0392b;
+        }
+    </style>
+</head>
+<body>
+    <h1>超几何分布逼近二项分布 — 动态演化</h1>
+    <p class="subtitle">n = 20, p = M/N = 0.4 | 拖动滑块改变总体容量 N</p>
+
+    <div class="slider-panel">
+        <label>总体容量 N：</label>
+        <input type="range" id="nSlider" min="0" max="1000" step="1" value="0">
+        <div class="n-display" id="nDisplay">100</div>
+    </div>
+
+    <div id="chart"></div>
+
+    <div class="stats-bar">
+        <div class="stat-card">
+            <div class="label">成功项目数 M</div>
+            <div class="value" id="mDisplay">40</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">抽样数 n</div>
+            <div class="value" style="color:#5470c6;">20</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">最大绝对偏差</div>
+            <div class="value deviation" id="devDisplay">0.000000</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">逼近程度</div>
+            <div class="value" id="proxDisplay" style="color:#27ae60;">—</div>
+        </div>
+    </div>
+
+    <div class="conclusion">
+        <strong>结论：</strong>当抽样比例 <span class="formula">p = M/N</span> 恒定时，随着总体容量
+        <span class="formula">N</span> 趋于无穷大，无放回抽样（超几何分布）逐渐逼近有放回抽样（二项分布）。
+        拖动上方滑块可实时观察这一逼近过程。
+    </div>
+
+    <script>
+    // ===== 递推法计算 PMF =====
+
+    function binomialPMF(n, p) {
+        const pmf = new Array(n + 1);
+        pmf[0] = Math.pow(1 - p, n);
+        for (let k = 1; k <= n; k++) {
+            pmf[k] = pmf[k - 1] * (n - k + 1) * p / (k * (1 - p));
+        }
+        return pmf;
+    }
+
+    function hypergeometricPMF(n, N, M) {
+        const pmf = new Array(n + 1);
+        let p0 = 1;
+        for (let i = 0; i < n; i++) {
+            p0 *= (N - M - i) / (N - i);
+        }
+        pmf[0] = p0;
+        for (let k = 1; k <= n; k++) {
+            const denom = k * (N - M - n + k);
+            if (denom === 0) {
+                pmf[k] = 0;
+            } else {
+                pmf[k] = pmf[k - 1] * (M - k + 1) * (n - k + 1) / denom;
+            }
+        }
+        return pmf;
+    }
+
+    // ===== 滑块：对数刻度映射 N ∈ [100, 100000] =====
+    const SLIDER_MIN = 0;
+    const SLIDER_MAX = 1000;
+    const N_MIN = 100;
+    const N_MAX = 100000;
+    const LOG_MIN = Math.log10(N_MIN);  // 2
+    const LOG_MAX = Math.log10(N_MAX);  // 5
+
+    function sliderToN(val) {
+        const logN = LOG_MIN + (LOG_MAX - LOG_MIN) * val / SLIDER_MAX;
+        return Math.round(Math.pow(10, logN));
+    }
+
+    // ===== 常量 =====
+    const n = 20;
+    const p = 0.4;
+    const xData = Array.from({ length: n + 1 }, (_, i) => i);
+    const binomial = binomialPMF(n, p);
+
+    // ===== ECharts 初始化 =====
+    const chart = echarts.init(document.getElementById('chart'));
+
+    function buildOption(hgData, N) {
+        // 柱宽随 category 数量自适应，两组并排时各占一半
+        const barW = Math.max(8, Math.min(28, 600 / (xData.length * 2)));
+        return {
+            tooltip: {
+                trigger: 'axis',
+                formatter: function (params) {
+                    let html = '<b>k = ' + params[0].axisValue + '</b><br/>';
+                    params.forEach(function (item) {
+                        html += item.marker + ' ' + item.seriesName +
+                            '：<b>' + item.value.toFixed(6) + '</b><br/>';
+                    });
+                    return html;
+                }
+            },
+            legend: {
+                top: 8,
+                textStyle: { fontSize: 13 }
+            },
+            grid: {
+                left: 60, right: 30, top: 55, bottom: 50
+            },
+            xAxis: {
+                type: 'category',
+                name: '成功次数 k',
+                nameLocation: 'middle',
+                nameGap: 30,
+                nameTextStyle: { fontSize: 14 },
+                data: xData,
+                axisLabel: { fontSize: 12 }
+            },
+            yAxis: {
+                type: 'value',
+                name: '概率 P(X=k)',
+                nameLocation: 'middle',
+                nameGap: 42,
+                nameTextStyle: { fontSize: 14 },
+                axisLabel: {
+                    fontSize: 12,
+                    formatter: function (v) { return v.toFixed(3); }
+                }
+            },
+            animation: false,
+            series: [
+                {
+                    name: '二项分布 B(20, 0.4)',
+                    type: 'bar',
+                    data: binomial,
+                    barWidth: barW,
+                    barGap: '10%',
+                    itemStyle: {
+                        color: 'rgba(231,76,60,0.75)',
+                        borderColor: '#c0392b',
+                        borderWidth: 1
+                    }
+                },
+                {
+                    name: '超几何 H(20, ' + N + ', ' + Math.round(0.4 * N) + ')',
+                    type: 'bar',
+                    data: hgData,
+                    barWidth: barW,
+                    itemStyle: {
+                        color: 'rgba(41,128,185,0.75)',
+                        borderColor: '#1a5276',
+                        borderWidth: 1
+                    }
+                }
+            ]
+        };
+    }
+
+    // ===== 更新函数 =====
+    const slider = document.getElementById('nSlider');
+    const nDisplay = document.getElementById('nDisplay');
+    const mDisplay = document.getElementById('mDisplay');
+    const devDisplay = document.getElementById('devDisplay');
+    const proxDisplay = document.getElementById('proxDisplay');
+
+    function update() {
+        const N = sliderToN(parseInt(slider.value));
+        const M = Math.round(p * N);
+        const hg = hypergeometricPMF(n, N, M);
+
+        // 最大偏差
+        let maxDev = 0;
+        for (let k = 0; k <= n; k++) {
+            const d = Math.abs(hg[k] - binomial[k]);
+            if (d > maxDev) maxDev = d;
+        }
+
+        // 更新显示
+        nDisplay.textContent = N.toLocaleString();
+        mDisplay.textContent = M.toLocaleString();
+        devDisplay.textContent = maxDev.toFixed(6);
+
+        // 逼近程度描述
+        let label, color;
+        if (maxDev < 0.001) { label = '几乎完全重合'; color = '#27ae60'; }
+        else if (maxDev < 0.005) { label = '高度逼近'; color = '#27ae60'; }
+        else if (maxDev < 0.02) { label = '较好逼近'; color = '#f39c12'; }
+        else if (maxDev < 0.05) { label = '部分逼近'; color = '#e67e22'; }
+        else { label = '差异显著'; color = '#e74c3c'; }
+        proxDisplay.textContent = label;
+        proxDisplay.style.color = color;
+        devDisplay.className = 'value deviation' + (maxDev < 0.005 ? ' low' : '');
+
+        chart.setOption(buildOption(hg, N));
+    }
+
+    slider.addEventListener('input', update);
+
+    // 初始渲染
+    update();
+    window.addEventListener('resize', function () { chart.resize(); });
+    </script>
+</body>
+</html>
