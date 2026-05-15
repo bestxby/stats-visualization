@@ -79,6 +79,28 @@
             text-align: right;
             font-family: "Consolas", "Courier New", monospace;
         }
+        .toggle-group {
+            display: flex;
+            gap: 0;
+            margin-left: 12px;
+        }
+        .toggle-btn {
+            padding: 6px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            border: 2px solid #2980b9;
+            background: #fff;
+            color: #2980b9;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .toggle-btn:first-child { border-radius: 6px 0 0 6px; }
+        .toggle-btn:last-child { border-radius: 0 6px 6px 0; }
+        .toggle-btn.active {
+            background: #2980b9;
+            color: #fff;
+        }
         #chart {
             width: 900px;
             height: 500px;
@@ -144,6 +166,10 @@
         <label>总体容量 N：</label>
         <input type="range" id="nSlider" min="0" max="1000" step="1" value="0">
         <div class="n-display" id="nDisplay">100</div>
+        <div class="toggle-group">
+            <button class="toggle-btn active" data-type="bar" onclick="switchType('bar')">柱状图</button>
+            <button class="toggle-btn" data-type="line" onclick="switchType('line')">折线图</button>
+        </div>
     </div>
 
     <div id="chart"></div>
@@ -224,11 +250,20 @@
 
     // ===== ECharts 初始化 =====
     const chart = echarts.init(document.getElementById('chart'));
+    let currentType = 'bar';
+
+    function switchType(type) {
+        currentType = type;
+        document.querySelectorAll('.toggle-btn').forEach(function (btn) {
+            btn.classList.toggle('active', btn.dataset.type === type);
+        });
+        update();
+    }
 
     function buildOption(hgData, N) {
-        // 柱宽随 category 数量自适应，两组并排时各占一半
+        const hgName = '超几何 H(20, ' + N + ', ' + Math.round(0.4 * N) + ')';
         const barW = Math.max(8, Math.min(28, 600 / (xData.length * 2)));
-        return {
+        const base = {
             tooltip: {
                 trigger: 'axis',
                 formatter: function (params) {
@@ -240,13 +275,8 @@
                     return html;
                 }
             },
-            legend: {
-                top: 8,
-                textStyle: { fontSize: 13 }
-            },
-            grid: {
-                left: 60, right: 30, top: 55, bottom: 50
-            },
+            legend: { top: 8, textStyle: { fontSize: 13 } },
+            grid: { left: 60, right: 30, top: 55, bottom: 50 },
             xAxis: {
                 type: 'category',
                 name: '成功次数 k',
@@ -262,38 +292,46 @@
                 nameLocation: 'middle',
                 nameGap: 42,
                 nameTextStyle: { fontSize: 14 },
-                axisLabel: {
-                    fontSize: 12,
-                    formatter: function (v) { return v.toFixed(3); }
-                }
+                axisLabel: { fontSize: 12, formatter: function (v) { return v.toFixed(3); } }
             },
-            animation: false,
-            series: [
+            animation: true
+        };
+
+        if (currentType === 'bar') {
+            base.series = [
                 {
-                    name: '二项分布 B(20, 0.4)',
-                    type: 'bar',
-                    data: binomial,
-                    barWidth: barW,
-                    barGap: '10%',
-                    itemStyle: {
-                        color: 'rgba(231,76,60,0.75)',
-                        borderColor: '#c0392b',
-                        borderWidth: 1
-                    }
+                    name: '二项分布 B(20, 0.4)', type: 'bar', data: binomial,
+                    barWidth: barW, barGap: '10%',
+                    itemStyle: { color: 'rgba(231,76,60,0.75)', borderColor: '#c0392b', borderWidth: 1 }
                 },
                 {
-                    name: '超几何 H(20, ' + N + ', ' + Math.round(0.4 * N) + ')',
-                    type: 'bar',
-                    data: hgData,
-                    barWidth: barW,
-                    itemStyle: {
-                        color: 'rgba(41,128,185,0.75)',
-                        borderColor: '#1a5276',
-                        borderWidth: 1
+                    name: hgName, type: 'bar', data: hgData, barWidth: barW,
+                    itemStyle: { color: 'rgba(41,128,185,0.75)', borderColor: '#1a5276', borderWidth: 1 }
+                }
+            ];
+        } else {
+            base.series = [
+                {
+                    name: '二项分布 B(20, 0.4)', type: 'line', data: binomial,
+                    symbol: 'circle', symbolSize: 7, smooth: false,
+                    lineStyle: { width: 2.5, color: '#e74c3c' },
+                    itemStyle: { color: '#e74c3c' }
+                },
+                {
+                    name: hgName, type: 'line', data: hgData,
+                    symbol: 'diamond', symbolSize: 8, smooth: false,
+                    lineStyle: { width: 2.5, color: '#2980b9' },
+                    itemStyle: { color: '#2980b9' },
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: 'rgba(41,128,185,0.18)' },
+                            { offset: 1, color: 'rgba(41,128,185,0.02)' }
+                        ])
                     }
                 }
-            ]
-        };
+            ];
+        }
+        return base;
     }
 
     // ===== 更新函数 =====
